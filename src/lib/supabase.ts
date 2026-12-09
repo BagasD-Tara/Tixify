@@ -7,14 +7,13 @@ const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? "";
 
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 
-/**
- * Storage adapter menggunakan expo-secure-store di iOS/Android
- * dan localStorage di Web agar token sesi tersimpan aman.
- */
+//1.secure token storage
 const ExpoSecureStoreAdapter = {
   getItem: async (key: string): Promise<string | null> => {
     if (Platform.OS === "web") {
-      return typeof localStorage !== "undefined" ? localStorage.getItem(key) : null;
+      return typeof localStorage !== "undefined"
+        ? localStorage.getItem(key)
+        : null;
     }
     return SecureStore.getItemAsync(key);
   },
@@ -50,4 +49,3 @@ export const supabase = createClient(
     },
   },
 );
-

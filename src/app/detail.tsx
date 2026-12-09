@@ -1,6 +1,8 @@
+import { triggerImpactHaptic } from "@/lib/haptics";
+import * as Haptics from "expo-haptics";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity, ScrollView } from "react-native";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 export default function Detail() {
   const router = useRouter();
@@ -23,6 +25,30 @@ export default function Detail() {
     }
   };
 
+  const handleFindNearbyCinema = async () => {
+    await triggerImpactHaptic(Haptics.ImpactFeedbackStyle.Light);
+    router.push({
+      pathname: "/nearby-cinema",
+      params: {
+        movieTitle: params.title,
+        movieGenre: params.genre,
+        moviePrice: params.price,
+      },
+    });
+  };
+
+  const handleOpenETicket = async () => {
+    await triggerImpactHaptic(Haptics.ImpactFeedbackStyle.Medium);
+    router.push({
+      pathname: "/e-ticket",
+      params: {
+        movieTitle: params.title,
+        movieGenre: params.genre,
+        moviePrice: params.price,
+      },
+    });
+  };
+
   return (
     <View style={styles.container}>
       <ScrollView showsVerticalScrollIndicator={false}>
@@ -42,6 +68,25 @@ export default function Detail() {
             {params.description || "Tidak ada deskripsi film."}
           </Text>
         </View>
+
+        {/* Fitur Modul 5: Device Access (expo-location, expo-brightness, expo-haptics) */}
+        <TouchableOpacity
+          style={styles.nearbyButton}
+          onPress={handleFindNearbyCinema}
+        >
+          <Text style={styles.nearbyButtonText}>
+            Cari Bioskop Terdekat (GPS) →
+          </Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.ticketButton}
+          onPress={handleOpenETicket}
+        >
+          <Text style={styles.ticketButtonText}>
+            Buka E-Ticket &amp; Mode Scan (100% Brightness) →
+          </Text>
+        </TouchableOpacity>
 
         {/* Penerapan router.back() untuk kembali ke halaman sebelumnya */}
         <TouchableOpacity style={styles.backButton} onPress={handleBack}>
@@ -106,6 +151,30 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: "#cbd5e1",
     lineHeight: 22,
+  },
+  nearbyButton: {
+    backgroundColor: "#22c55e",
+    paddingVertical: 14,
+    borderRadius: 10,
+    alignItems: "center",
+    marginBottom: 12,
+  },
+  nearbyButtonText: {
+    color: "#0f172a",
+    fontSize: 15,
+    fontWeight: "bold",
+  },
+  ticketButton: {
+    backgroundColor: "#e9a40e",
+    paddingVertical: 14,
+    borderRadius: 10,
+    alignItems: "center",
+    marginBottom: 12,
+  },
+  ticketButtonText: {
+    color: "#0f172a",
+    fontSize: 15,
+    fontWeight: "bold",
   },
   backButton: {
     backgroundColor: "#38bdf8",

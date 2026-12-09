@@ -2,6 +2,7 @@ import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 import type { Session, User } from "@supabase/supabase-js";
 import React, { createContext, useContext, useEffect, useState } from "react";
 
+//2. supabse auth flow
 interface AuthResult {
   error: string | null;
   needsEmailConfirmation?: boolean;
@@ -17,6 +18,7 @@ interface AuthContextValue {
   signOut: () => Promise<void>;
 }
 
+//3. global authcontext dan real time session
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -56,7 +58,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const signIn = async (email: string, password: string): Promise<AuthResult> => {
+  const signIn = async (
+    email: string,
+    password: string,
+  ): Promise<AuthResult> => {
     if (!isSupabaseConfigured) {
       return {
         error: "Konfigurasi Supabase belum diisi di file .env.",
@@ -75,7 +80,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  const signUp = async (email: string, password: string): Promise<AuthResult> => {
+  const signUp = async (
+    email: string,
+    password: string,
+  ): Promise<AuthResult> => {
     if (!isSupabaseConfigured) {
       return {
         error: "Konfigurasi Supabase belum diisi di file .env.",
@@ -135,4 +143,3 @@ export function useAuth(): AuthContextValue {
   }
   return context;
 }
-

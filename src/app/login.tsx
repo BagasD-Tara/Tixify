@@ -21,6 +21,7 @@ export default function LoginScreen() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
 
+  //2. supabase auth flow
   const handleSubmit = async () => {
     setErrorMessage(null);
     setInfoMessage(null);
@@ -244,4 +245,3 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
 });
-

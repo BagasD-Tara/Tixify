@@ -91,9 +91,27 @@ export default function Index() {
   return (
     <View style={styles.container}>
       <Text style={styles.headerText}>Tixify - Sedang Tayang</Text>
-      <Link href="/profile" style={{ color: "#38bdf8", marginBottom: 12 }}>
-        Lihat Pengguna →
-      </Link>
+      <View
+        style={{
+          flexDirection: "row",
+          flexWrap: "wrap",
+          gap: 14,
+          marginBottom: 14,
+        }}
+      >
+        <Link href="/profile" style={{ color: "#38bdf8", fontWeight: "600" }}>
+          Lihat Pengguna →
+        </Link>
+        <Link
+          href="/nearby-cinema"
+          style={{ color: "#22e409", fontWeight: "600" }}
+        >
+          Bioskop Terdekat (GPS) →
+        </Link>
+        <Link href="/e-ticket" style={{ color: "#e9a40e", fontWeight: "600" }}>
+          E-Ticket &amp; Mode Scan →
+        </Link>
+      </View>
 
       <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }}>
         {movies.map((movie) => (
@@ -121,5 +139,3 @@ export default function Index() {
     </View>
   );
 }
-
-

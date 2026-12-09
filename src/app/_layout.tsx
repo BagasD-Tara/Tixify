@@ -3,7 +3,7 @@ import { Stack } from "expo-router";
 import { ActivityIndicator, View } from "react-native";
 
 function RootNavigator() {
-  const { session, isLoading } = useAuth();
+  const { session, user, isLoading } = useAuth();
 
   if (isLoading) {
     return (
@@ -21,7 +21,10 @@ function RootNavigator() {
   }
 
   const isLoggedIn = Boolean(session);
+  const isUpcomingAccount =
+    user?.email?.toLowerCase() === "ayundarisu@gmail.com";
 
+  //4. route protection guards
   return (
     // Menerapkan Stack Navigation dan Stack.Protected untuk Route Protection Guards
     <Stack
@@ -39,16 +42,39 @@ function RootNavigator() {
         />
       </Stack.Protected>
 
-      {/* Rute terproteksi khusus user yang sudah login */}
-      <Stack.Protected guard={isLoggedIn}>
-        {/* 1. Halaman Utama: Daftar Film */}
+      {/* Rute khusus akun upcoming (ayundarisu@gmail.com) */}
+      <Stack.Protected guard={isLoggedIn && isUpcomingAccount}>
+        <Stack.Screen name="upcoming" options={{ title: "Upcoming Film" }} />
+      </Stack.Protected>
+
+      {/* Rute utama untuk user lainnya / akun baru */}
+      <Stack.Protected guard={isLoggedIn && !isUpcomingAccount}>
         <Stack.Screen name="index" options={{ title: "Daftar Film" }} />
+      </Stack.Protected>
 
-        {/* 2. Halaman Detail: Detail Film */}
+      {/* Rute terproteksi bersama untuk semua user yang sudah login */}
+      <Stack.Protected guard={isLoggedIn}>
         <Stack.Screen name="detail" options={{ title: "Detail Film" }} />
-
-        {/* 3. Halaman Pengguna */}
         <Stack.Screen name="profile" options={{ title: "Pengguna" }} />
+        <Stack.Screen
+          name="nearby-cinema"
+          options={{ title: "Bioskop Terdekat" }}
+        />
+        <Stack.Screen
+          name="e-ticket"
+          options={{ title: "E-Ticket & Mode Scan" }}
+        />
+      </Stack.Protected>
+
+      <Stack.Protected guard={isLoggedIn}>
+        <Stack.Screen name="feedback.tsx" options={{ title: "Feedback" }} />
+      </Stack.Protected>
+
+      <Stack.Protected guard={isLoggedIn}>
+        <Stack.Screen
+          name="feedback-list.tsx"
+          options={{ title: "Feedback-list" }}
+        />
       </Stack.Protected>
     </Stack>
   );
