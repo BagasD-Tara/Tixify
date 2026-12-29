@@ -14,7 +14,6 @@ import { Platform } from "react-native";
 
 /**
  * Memicu getaran ringan/sedang/kuat saat pengguna menekan tombol aksi.
- * Aman dipanggil lintas platform (tidak akan error di web atau perangkat tanpa motor haptik).
  */
 export async function triggerImpactHaptic(
   style: Haptics.ImpactFeedbackStyle = Haptics.ImpactFeedbackStyle.Medium,
@@ -26,7 +25,7 @@ export async function triggerImpactHaptic(
   try {
     await Haptics.impactAsync(style);
   } catch {
-    // Abaikan jika perangkat/simulator tidak mendukung motor haptik
+    //
   }
 }
 
@@ -44,7 +43,7 @@ export async function triggerNotificationHaptic(
   try {
     await Haptics.notificationAsync(type);
   } catch {
-    // Abaikan jika perangkat/simulator tidak mendukung motor haptik
+    //
   }
 }
 
@@ -59,7 +58,6 @@ export async function triggerSelectionHaptic(): Promise<void> {
   try {
     await Haptics.selectionAsync();
   } catch {
-    // Abaikan jika perangkat/simulator tidak mendukung motor haptik
+    //
   }
 }
-

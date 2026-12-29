@@ -2,110 +2,50 @@
 ====================================================================
 TABLE OF CONTENTS
 1.1 IMPORTS SECTION
-1.2 TYPES & STATIC CINEMA DATA SECTION
-1.3 HELPER FUNCTIONS SECTION (HAVERSINE DISTANCE)
-1.4 EXPORT DEFAULT FUNCTION (NearbyCinemaScreen)
-    2.1 ROUTE PARAMS & STATE SECTION
-    2.2 FUNCTION SECTION (getLocation, selectCinema, openETicket)
-    2.3 MAIN RENDER SECTION
-        3.1 MAIN CONTAINER & HEADER
-        4.1 SELECTED MOVIE BANNER (IF ANY)
-        4.2 GET LOCATION ACTION BUTTON
-        4.3 ERROR & EMPTY STATE FEEDBACK
-        4.4 LOCATION RESULTS (CONDITIONAL RENDERING)
-            5.1 GPS TELEMETRY CARD (LATITUDE, LONGITUDE, ACCURACY)
-            5.2 SORTED NEARBY CINEMAS LIST
-            5.3 CONTINUE TO E-TICKET BUTTON
-1.5 STYLESHEET SECTION
+1.2 TYPES & HELPER FUNCTIONS SECTION (HAVERSINE DISTANCE)
+1.3 EXPORT DEFAULT FUNCTION (NearbyCinemaScreen)
+1.4 STYLESHEET SECTION
 ====================================================================
 */
 
 // 1.1 IMPORTS SECTION
 import {
-  triggerImpactHaptic,
-  triggerNotificationHaptic,
-  triggerSelectionHaptic,
+    MaxContentWidth,
+    Palette,
+    Radius,
+    formatRupiah,
+} from "@/constants/theme";
+import {
+    triggerImpactHaptic,
+    triggerNotificationHaptic,
+    triggerSelectionHaptic,
 } from "@/lib/haptics";
+import { type CinemaInfo, MALANG_CINEMAS } from "@/lib/movies";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Haptics from "expo-haptics";
 import * as Location from "expo-location";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
+    ActivityIndicator,
+    Alert,
+    Pressable,
+    ScrollView,
+    StyleSheet,
+    Text,
+    View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-// 1.2 TYPES & STATIC CINEMA DATA SECTION
-interface Cinema {
-  id: string;
-  name: string;
-  address: string;
-  latitude: number;
-  longitude: number;
-  studioType: string;
-}
-
-interface CinemaWithDistance extends Cinema {
+// 1.2 TYPES & HELPER FUNCTIONS SECTION
+interface CinemaWithDistance extends CinemaInfo {
   distanceKm: number;
 }
 
-const MALANG_CINEMAS: Cinema[] = [
-  {
-    id: "movimax-dinoyo",
-    name: "Movimax Dinoyo",
-    address: "Mall Dinoyo City Lt. 3, Jl. MT Haryono No. 195, Malang",
-    latitude: -7.9367,
-    longitude: 112.6066,
-    studioType: "Regular & Deluxe",
-  },
-  {
-    id: "xxi-matos",
-    name: "Cinema XXI Matos",
-    address: "Malang Town Square Lt. Upper Ground, Jl. Veteran No. 2, Malang",
-    latitude: -7.9565,
-    longitude: 112.6186,
-    studioType: "Deluxe & The Premiere",
-  },
-  {
-    id: "cgv-mcp",
-    name: "CGV Malang City Point",
-    address: "Malang City Point Lt. 2, Jl. Terusan Dieng No. 32, Malang",
-    latitude: -7.9776,
-    longitude: 112.6119,
-    studioType: "Regular & Satin Suite",
-  },
-  {
-    id: "movimax-sarinah",
-    name: "Movimax Sarinah",
-    address: "Mall Sarinah Lt. 2, Jl. Basuki Rahmat No. 2A, Malang",
-    latitude: -7.9818,
-    longitude: 112.6305,
-    studioType: "Regular & Executive",
-  },
-  {
-    id: "xxi-araya",
-    name: "Araya XXI",
-    address: "Plaza Araya Lt. 2, Jl. Blimbing Indah Megah No. 2, Malang",
-    latitude: -7.9355,
-    longitude: 112.6512,
-    studioType: "Deluxe",
-  },
-];
-
-// 1.3 HELPER FUNCTIONS SECTION (HAVERSINE DISTANCE)
 function toRadians(degree: number): number {
   return (degree * Math.PI) / 180;
 }
 
-/**
- * Menghitung jarak garis lurus (km) antara dua titik koordinat bumi
- * menggunakan rumus Haversine.
- */
 function calculateDistanceKm(
   lat1: number,
   lon1: number,
@@ -127,10 +67,10 @@ function calculateDistanceKm(
   return EARTH_RADIUS_KM * c;
 }
 
-// 1.4 EXPORT DEFAULT FUNCTION
+// 1.3 EXPORT DEFAULT FUNCTION
 export default function NearbyCinemaScreen() {
-  // 2.1 ROUTE PARAMS & STATE SECTION
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{
     movieTitle?: string;
     movieGenre?: string;
@@ -173,33 +113,28 @@ export default function NearbyCinemaScreen() {
     );
   }, [nearbyCinemas, selectedCinemaId]);
 
-  // 2.2 FUNCTION SECTION
   async function getLocation() {
     await triggerImpactHaptic(Haptics.ImpactFeedbackStyle.Medium);
     setErrorMessage(null);
     setIsFetching(true);
 
     try {
-      // Langkah 1: Minta izin akses lokasi foreground dari sistem operasi
       const { status } = await Location.requestForegroundPermissionsAsync();
       setPermissionStatus(status);
 
-      // Langkah 2: Periksa status izin sebelum mengakses koordinat GPS
       if (status !== Location.PermissionStatus.GRANTED) {
         await triggerNotificationHaptic(Haptics.NotificationFeedbackType.Error);
         const deniedMsg =
-          "Izin lokasi ditolak. Aktifkan izin lokasi pada pengaturan perangkat untuk mencari bioskop terdekat.";
+          "Izin lokasi ditolak. Aktifkan izin lokasi di pengaturan perangkat untuk menemukan bioskop terdekat.";
         setErrorMessage(deniedMsg);
         Alert.alert("Izin Lokasi Ditolak", deniedMsg);
         return;
       }
 
-      // Langkah 3: Ambil koordinat perangkat saat ini
       const currentLocation = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
       });
 
-      // Langkah 4: Simpan LocationObject ke state dan pilih bioskop terdekat
       setLocation(currentLocation);
       setSelectedCinemaId(null);
       await triggerNotificationHaptic(Haptics.NotificationFeedbackType.Success);
@@ -208,7 +143,7 @@ export default function NearbyCinemaScreen() {
       const message =
         error instanceof Error
           ? error.message
-          : "Gagal mengambil lokasi perangkat. Pastikan GPS aktif.";
+          : "Gagal mengambil lokasi perangkat. Pastikan layanan GPS aktif.";
       setErrorMessage(message);
       Alert.alert("Gagal Mengambil Lokasi", message);
     } finally {
@@ -221,6 +156,25 @@ export default function NearbyCinemaScreen() {
     setSelectedCinemaId(cinemaId);
   }
 
+  async function handleContinueToSeats() {
+    if (!selectedCinema) {
+      return;
+    }
+
+    await triggerImpactHaptic(Haptics.ImpactFeedbackStyle.Medium);
+    router.push({
+      pathname: "/seat-selection",
+      params: {
+        movieTitle: params.movieTitle || "Spirited Away",
+        movieGenre: params.movieGenre || "Animasi • Fantasi",
+        moviePrice: params.moviePrice || "50000",
+        cinemaName: selectedCinema.name,
+        cinemaAddress: selectedCinema.address,
+        studioName: selectedCinema.defaultStudio,
+      },
+    });
+  }
+
   async function handleOpenETicket() {
     if (!selectedCinema) {
       return;
@@ -231,241 +185,314 @@ export default function NearbyCinemaScreen() {
       pathname: "/e-ticket",
       params: {
         movieTitle: params.movieTitle || "Spirited Away",
-        movieGenre: params.movieGenre || "Animation",
+        movieGenre: params.movieGenre || "Animasi • Fantasi",
         moviePrice: params.moviePrice || "50000",
         cinemaName: selectedCinema.name,
         cinemaAddress: selectedCinema.address,
+        studioName: selectedCinema.defaultStudio,
         distanceKm: selectedCinema.distanceKm.toFixed(2),
       },
     });
   }
 
-  // 2.3 MAIN RENDER SECTION
   return (
-    // 3.1 MAIN CONTAINER & HEADER
     <View style={styles.container}>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: Math.max(insets.bottom + 28, 36) },
+        ]}
       >
-        <Text style={styles.title}>Bioskop Terdekat (GPS)</Text>
-        <Text style={styles.subtitle}>
-          Gunakan lokasi perangkat untuk menemukan bioskop terdekat dan
-          menghitung jarak secara otomatis.
-        </Text>
+        <View style={styles.column}>
+          <Text style={styles.subtitle}>
+            Temukan bioskop terdekat dari posisi GPS perangkat Anda secara
+            otomatis.
+          </Text>
 
-        {/* 4.1 SELECTED MOVIE BANNER (IF ANY) */}
-        {params.movieTitle ? (
-          <View style={styles.movieBanner}>
-            <Text style={styles.bannerLabel}>Film Dipilih</Text>
-            <Text style={styles.bannerTitle}>{params.movieTitle}</Text>
-            <Text style={styles.bannerMeta}>
-              {params.movieGenre || "Sedang Tayang"} • Rp{" "}
-              {params.moviePrice || "50000"}
-            </Text>
-          </View>
-        ) : null}
+          {params.movieTitle ? (
+            <View style={styles.movieBanner}>
+              <View style={styles.movieBannerIcon}>
+                <Ionicons name="film-outline" size={20} color={Palette.gold} />
+              </View>
+              <View style={styles.movieBannerBody}>
+                <Text style={styles.bannerTitle}>{params.movieTitle}</Text>
+                <Text style={styles.bannerMeta}>
+                  {params.movieGenre || "Sedang Tayang"} •{" "}
+                  {formatRupiah(params.moviePrice || 50000)}
+                </Text>
+              </View>
+            </View>
+          ) : null}
 
-        {/* 4.2 GET LOCATION ACTION BUTTON */}
-        <Pressable
-          style={({ pressed }) => [
-            styles.primaryButton,
-            pressed && styles.buttonPressed,
-            isFetching && styles.buttonDisabled,
-          ]}
-          onPress={getLocation}
-          disabled={isFetching}
-        >
-          {isFetching ? (
-            <View style={styles.loadingRow}>
-              <ActivityIndicator color="#0f172a" />
-              <Text style={styles.primaryButtonText}>
-                Mengambil Lokasi GPS...
+          <Pressable
+            style={({ pressed }) => [
+              styles.primaryButton,
+              pressed && styles.buttonPressed,
+              isFetching && styles.buttonDisabled,
+            ]}
+            onPress={getLocation}
+            disabled={isFetching}
+            accessibilityRole="button"
+            accessibilityLabel="Ambil lokasi GPS dan cari bioskop terdekat"
+          >
+            {isFetching ? (
+              <View style={styles.loadingRow}>
+                <ActivityIndicator color={Palette.onPrimary} />
+                <Text style={styles.primaryButtonText}>
+                  Mengambil Lokasi GPS...
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.loadingRow}>
+                <Ionicons
+                  name="navigate-outline"
+                  size={18}
+                  color={Palette.onPrimary}
+                />
+                <Text style={styles.primaryButtonText}>
+                  {location
+                    ? "Perbarui Lokasi Saya"
+                    : "Ambil Lokasi & Cari Bioskop"}
+                </Text>
+              </View>
+            )}
+          </Pressable>
+
+          {errorMessage ? (
+            <View style={styles.errorBox}>
+              <Ionicons
+                name="alert-circle-outline"
+                size={18}
+                color={Palette.danger}
+              />
+              <View style={styles.flex}>
+                <Text style={styles.errorTitle}>
+                  Status Izin: {permissionStatus ?? "gagal"}
+                </Text>
+                <Text style={styles.errorText}>{errorMessage}</Text>
+              </View>
+            </View>
+          ) : null}
+
+          {!location && !isFetching ? (
+            <View style={styles.emptyCard}>
+              <Ionicons
+                name="location-outline"
+                size={30}
+                color={Palette.textMuted}
+              />
+              <Text style={styles.emptyTitle}>Lokasi Belum Diambil</Text>
+              <Text style={styles.emptyText}>
+                Tekan tombol di atas untuk meminta izin lokasi dan mengurutkan
+                bioskop berdasarkan jarak terdekat.
               </Text>
             </View>
-          ) : (
-            <Text style={styles.primaryButtonText}>
-              {location ? "Perbarui Lokasi Saya" : "Ambil Lokasi & Cari Bioskop"}
-            </Text>
-          )}
-        </Pressable>
+          ) : null}
 
-        {/* 4.3 ERROR & EMPTY STATE FEEDBACK */}
-        {errorMessage ? (
-          <View style={styles.errorBox}>
-            <Text style={styles.errorTitle}>Status Izin: {permissionStatus ?? "error"}</Text>
-            <Text style={styles.errorText}>{errorMessage}</Text>
-          </View>
-        ) : null}
+          {location && (
+            <View style={styles.resultsWrapper}>
+              <View style={styles.telemetryCard}>
+                <View style={styles.telemetryHeader}>
+                  <Text style={styles.sectionTitle}>Koordinat Perangkat</Text>
+                  <View style={styles.statusBadge}>
+                    <Text style={styles.statusBadgeText}>
+                      {permissionStatus ?? "aktif"}
+                    </Text>
+                  </View>
+                </View>
 
-        {!location && !isFetching ? (
-          <View style={styles.emptyCard}>
-            <Text style={styles.emptyTitle}>Lokasi Belum Diambil</Text>
-            <Text style={styles.emptyText}>
-              State lokasi masih bernilai null. Tekan tombol &quot;Ambil Lokasi
-              &amp; Cari Bioskop&quot; di atas untuk meminta izin akses lokasi
-              foreground dan memuat koordinat GPS perangkat.
-            </Text>
-          </View>
-        ) : null}
+                <View style={styles.metricRow}>
+                  <Text style={styles.metricLabel}>Latitude</Text>
+                  <Text style={styles.metricValue}>
+                    {location.coords.latitude.toFixed(6)}
+                  </Text>
+                </View>
 
-        {/* 4.4 LOCATION RESULTS (CONDITIONAL RENDERING) */}
-        {location && (
-          <View style={styles.resultsWrapper}>
-            {/* 5.1 GPS TELEMETRY CARD (LATITUDE, LONGITUDE, ACCURACY) */}
-            <View style={styles.telemetryCard}>
-              <View style={styles.telemetryHeader}>
-                <Text style={styles.sectionTitle}>Data Koordinat Perangkat</Text>
-                <View style={styles.statusBadge}>
-                  <Text style={styles.statusBadgeText}>
-                    {permissionStatus ?? "granted"}
+                <View style={styles.metricRow}>
+                  <Text style={styles.metricLabel}>Longitude</Text>
+                  <Text style={styles.metricValue}>
+                    {location.coords.longitude.toFixed(6)}
+                  </Text>
+                </View>
+
+                <View style={[styles.metricRow, styles.metricRowLast]}>
+                  <Text style={styles.metricLabel}>Akurasi</Text>
+                  <Text style={styles.metricValue}>
+                    {location.coords.accuracy !== null
+                      ? `${location.coords.accuracy.toFixed(1)} meter`
+                      : "Tidak tersedia"}
                   </Text>
                 </View>
               </View>
 
-              <View style={styles.metricRow}>
-                <Text style={styles.metricLabel}>Latitude</Text>
-                <Text style={styles.metricValue}>
-                  {location.coords.latitude.toFixed(6)}
-                </Text>
-              </View>
+              <Text style={styles.listHeading}>
+                Bioskop Terdekat ({nearbyCinemas.length})
+              </Text>
 
-              <View style={styles.metricRow}>
-                <Text style={styles.metricLabel}>Longitude</Text>
-                <Text style={styles.metricValue}>
-                  {location.coords.longitude.toFixed(6)}
-                </Text>
-              </View>
+              {nearbyCinemas.map((cinema, index) => {
+                const isSelected = selectedCinema?.id === cinema.id;
 
-              <View style={[styles.metricRow, styles.metricRowLast]}>
-                <Text style={styles.metricLabel}>Accuracy</Text>
-                <Text style={styles.metricValue}>
-                  {location.coords.accuracy !== null
-                    ? `${location.coords.accuracy.toFixed(2)} meter`
-                    : "Tidak tersedia"}
-                </Text>
-              </View>
+                return (
+                  <Pressable
+                    key={cinema.id}
+                    onPress={() => handleSelectCinema(cinema.id)}
+                    style={[
+                      styles.cinemaCard,
+                      isSelected && styles.cinemaCardSelected,
+                    ]}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: isSelected }}
+                    accessibilityLabel={`${cinema.name}, jarak ${cinema.distanceKm.toFixed(2)} kilometer`}
+                  >
+                    <View style={styles.cinemaHeader}>
+                      <View style={styles.cinemaTitleGroup}>
+                        <Text style={styles.cinemaName}>{cinema.name}</Text>
+                        {index === 0 ? (
+                          <View style={styles.nearestTag}>
+                            <Text style={styles.nearestTagText}>TERDEKAT</Text>
+                          </View>
+                        ) : null}
+                      </View>
+                      <View style={styles.distanceBadge}>
+                        <Text style={styles.distanceText}>
+                          {cinema.distanceKm.toFixed(2)} km
+                        </Text>
+                      </View>
+                    </View>
+
+                    <Text style={styles.cinemaAddress}>{cinema.address}</Text>
+                    <Text style={styles.cinemaStudio}>{cinema.studioType}</Text>
+                  </Pressable>
+                );
+              })}
+
+              {selectedCinema ? (
+                <View style={styles.actionGroup}>
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.primaryButton,
+                      pressed && styles.buttonPressed,
+                    ]}
+                    onPress={handleContinueToSeats}
+                  >
+                    <Text style={styles.primaryButtonText}>
+                      Pilih Kursi di {selectedCinema.name}
+                    </Text>
+                    <Ionicons
+                      name="arrow-forward"
+                      size={18}
+                      color={Palette.onPrimary}
+                    />
+                  </Pressable>
+
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.secondaryButton,
+                      pressed && styles.buttonPressed,
+                    ]}
+                    onPress={handleOpenETicket}
+                  >
+                    <Ionicons
+                      name="qr-code-outline"
+                      size={18}
+                      color={Palette.gold}
+                    />
+                    <Text style={styles.secondaryButtonText}>
+                      Buka E-Tiket Langsung
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
             </View>
-
-            {/* 5.2 SORTED NEARBY CINEMAS LIST */}
-            <Text style={styles.listHeading}>
-              Rekomendasi Bioskop Terdekat ({nearbyCinemas.length})
-            </Text>
-
-            {nearbyCinemas.map((cinema, index) => {
-              const isSelected = selectedCinema?.id === cinema.id;
-
-              return (
-                <Pressable
-                  key={cinema.id}
-                  onPress={() => handleSelectCinema(cinema.id)}
-                  style={[
-                    styles.cinemaCard,
-                    isSelected && styles.cinemaCardSelected,
-                  ]}
-                >
-                  <View style={styles.cinemaHeader}>
-                    <View style={styles.cinemaTitleGroup}>
-                      <Text style={styles.cinemaName}>{cinema.name}</Text>
-                      {index === 0 ? (
-                        <View style={styles.nearestTag}>
-                          <Text style={styles.nearestTagText}>Terdekat</Text>
-                        </View>
-                      ) : null}
-                    </View>
-                    <View style={styles.distanceBadge}>
-                      <Text style={styles.distanceText}>
-                        {cinema.distanceKm.toFixed(2)} km
-                      </Text>
-                    </View>
-                  </View>
-
-                  <Text style={styles.cinemaAddress}>{cinema.address}</Text>
-                  <Text style={styles.cinemaStudio}>
-                    Studio: {cinema.studioType}
-                  </Text>
-                </Pressable>
-              );
-            })}
-
-            {/* 5.3 CONTINUE TO E-TICKET BUTTON */}
-            {selectedCinema ? (
-              <Pressable
-                style={({ pressed }) => [
-                  styles.eTicketButton,
-                  pressed && styles.buttonPressed,
-                ]}
-                onPress={handleOpenETicket}
-              >
-                <Text style={styles.eTicketButtonText}>
-                  Buka E-Ticket di {selectedCinema.name} →
-                </Text>
-              </Pressable>
-            ) : null}
-          </View>
-        )}
+          )}
+        </View>
       </ScrollView>
     </View>
   );
 }
 
-// 1.5 STYLESHEET SECTION
+// 1.4 STYLESHEET SECTION
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#0f172a",
+    backgroundColor: Palette.background,
+  },
+  flex: {
+    flex: 1,
   },
   scrollContent: {
-    padding: 20,
-    paddingBottom: 36,
+    paddingHorizontal: 18,
+    paddingTop: 12,
   },
-  title: {
-    fontSize: 24,
-    fontWeight: "900",
-    color: "#f8fafc",
-    marginBottom: 6,
+  column: {
+    width: "100%",
+    maxWidth: MaxContentWidth,
+    alignSelf: "center",
+    gap: 14,
   },
   subtitle: {
     fontSize: 14,
-    color: "#94a3b8",
+    color: Palette.textSecondary,
     lineHeight: 20,
-    marginBottom: 18,
   },
   movieBanner: {
-    backgroundColor: "#1e293b",
-    borderRadius: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: Palette.surface,
+    borderRadius: Radius.md,
     padding: 14,
-    borderWidth: 1,
-    borderColor: "#dd0f99",
-    marginBottom: 16,
   },
-  bannerLabel: {
-    fontSize: 12,
-    color: "#38bdf8",
-    fontWeight: "bold",
-    textTransform: "uppercase",
-    marginBottom: 4,
+  movieBannerIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: Radius.sm,
+    backgroundColor: Palette.goldSoft,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  movieBannerBody: {
+    flex: 1,
+    gap: 2,
   },
   bannerTitle: {
-    fontSize: 17,
-    fontWeight: "bold",
-    color: "#22e409",
-    marginBottom: 2,
+    fontSize: 16,
+    fontWeight: "800",
+    color: Palette.textPrimary,
   },
   bannerMeta: {
     fontSize: 13,
-    color: "#cbd5e1",
+    color: Palette.textSecondary,
+    fontVariant: ["tabular-nums"],
   },
   primaryButton: {
-    backgroundColor: "#38bdf8",
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderRadius: 12,
+    backgroundColor: Palette.primary,
+    minHeight: 52,
+    paddingHorizontal: 18,
+    borderRadius: Radius.md,
+    flexDirection: "row",
     alignItems: "center",
-    marginBottom: 16,
+    justifyContent: "center",
+    gap: 8,
+  },
+  secondaryButton: {
+    backgroundColor: Palette.surface,
+    minHeight: 50,
+    paddingHorizontal: 18,
+    borderRadius: Radius.md,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  secondaryButtonText: {
+    color: Palette.textPrimary,
+    fontSize: 14,
+    fontWeight: "700",
   },
   buttonPressed: {
-    opacity: 0.85,
+    opacity: 0.84,
   },
   buttonDisabled: {
     opacity: 0.65,
@@ -476,86 +503,86 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   primaryButtonText: {
-    color: "#0f172a",
+    color: Palette.onPrimary,
     fontSize: 15,
-    fontWeight: "bold",
+    fontWeight: "700",
   },
   errorBox: {
-    backgroundColor: "#450a0a",
-    borderColor: "#ef4444",
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+    backgroundColor: Palette.dangerSoft,
+    borderColor: Palette.dangerBorder,
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: Radius.md,
     padding: 14,
-    marginBottom: 16,
   },
   errorTitle: {
-    color: "#fca5a5",
+    color: Palette.dangerTitle,
     fontSize: 13,
-    fontWeight: "bold",
-    marginBottom: 4,
+    fontWeight: "700",
+    marginBottom: 3,
   },
   errorText: {
-    color: "#fecaca",
+    color: Palette.dangerText,
     fontSize: 13,
     lineHeight: 19,
   },
   emptyCard: {
-    backgroundColor: "#1e293b",
-    borderRadius: 14,
-    padding: 18,
-    borderWidth: 1,
-    borderColor: "#334155",
+    backgroundColor: Palette.surface,
+    borderRadius: Radius.lg,
+    padding: 26,
+    alignItems: "center",
+    gap: 8,
   },
   emptyTitle: {
     fontSize: 16,
-    fontWeight: "bold",
-    color: "#f8fafc",
-    marginBottom: 6,
+    fontWeight: "700",
+    color: Palette.textPrimary,
   },
   emptyText: {
     fontSize: 13,
-    color: "#94a3b8",
+    color: Palette.textSecondary,
     lineHeight: 20,
+    textAlign: "center",
   },
   resultsWrapper: {
     gap: 12,
   },
   telemetryCard: {
-    backgroundColor: "#1e293b",
-    borderRadius: 14,
+    backgroundColor: Palette.surface,
+    borderRadius: Radius.lg,
     padding: 16,
-    borderWidth: 1,
-    borderColor: "#38bdf8",
   },
   telemetryHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 12,
+    marginBottom: 10,
   },
   sectionTitle: {
     fontSize: 15,
-    fontWeight: "bold",
-    color: "#f8fafc",
+    fontWeight: "700",
+    color: Palette.textPrimary,
   },
   statusBadge: {
-    backgroundColor: "#064e3b",
+    backgroundColor: Palette.successSoft,
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 999,
+    borderRadius: Radius.pill,
   },
   statusBadgeText: {
-    color: "#34d399",
-    fontSize: 12,
-    fontWeight: "bold",
+    color: Palette.success,
+    fontSize: 11,
+    fontWeight: "800",
     textTransform: "uppercase",
   },
   metricRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    paddingVertical: 8,
+    paddingVertical: 9,
     borderBottomWidth: 1,
-    borderBottomColor: "#334155",
+    borderBottomColor: Palette.border,
   },
   metricRowLast: {
     borderBottomWidth: 0,
@@ -563,29 +590,30 @@ const styles = StyleSheet.create({
   },
   metricLabel: {
     fontSize: 13,
-    color: "#94a3b8",
+    color: Palette.textSecondary,
   },
   metricValue: {
     fontSize: 14,
-    fontWeight: "bold",
-    color: "#f8fafc",
+    fontWeight: "700",
+    color: Palette.textPrimary,
+    fontVariant: ["tabular-nums"],
   },
   listHeading: {
-    fontSize: 16,
-    fontWeight: "bold",
-    color: "#f8fafc",
+    fontSize: 17,
+    fontWeight: "800",
+    color: Palette.textPrimary,
     marginTop: 6,
   },
   cinemaCard: {
-    backgroundColor: "#1e293b",
-    borderRadius: 14,
-    padding: 15,
-    borderWidth: 1,
-    borderColor: "#334155",
+    backgroundColor: Palette.surface,
+    borderRadius: Radius.lg,
+    padding: 16,
+    borderWidth: 1.5,
+    borderColor: "transparent",
   },
   cinemaCardSelected: {
-    borderColor: "#dd0f99",
-    backgroundColor: "#252f47",
+    borderColor: Palette.primary,
+    backgroundColor: Palette.surfaceElevated,
   },
   cinemaHeader: {
     flexDirection: "row",
@@ -603,55 +631,45 @@ const styles = StyleSheet.create({
   },
   cinemaName: {
     fontSize: 16,
-    fontWeight: "bold",
-    color: "#22e409",
+    fontWeight: "800",
+    color: Palette.textPrimary,
   },
   nearestTag: {
-    backgroundColor: "#e9a40e",
+    backgroundColor: Palette.gold,
     paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
+    paddingVertical: 3,
+    borderRadius: Radius.xs,
   },
   nearestTagText: {
-    color: "#0f172a",
-    fontSize: 11,
-    fontWeight: "bold",
+    color: Palette.onGold,
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 0.4,
   },
   distanceBadge: {
-    backgroundColor: "#0f172a",
+    backgroundColor: Palette.background,
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#38bdf8",
+    borderRadius: Radius.sm,
   },
   distanceText: {
-    color: "#38bdf8",
+    color: Palette.gold,
     fontSize: 13,
-    fontWeight: "bold",
+    fontWeight: "800",
+    fontVariant: ["tabular-nums"],
   },
   cinemaAddress: {
     fontSize: 13,
-    color: "#cbd5e1",
-    lineHeight: 18,
-    marginBottom: 6,
+    color: Palette.textSecondary,
+    lineHeight: 19,
+    marginBottom: 4,
   },
   cinemaStudio: {
     fontSize: 12,
-    color: "#94a3b8",
+    color: Palette.textMuted,
   },
-  eTicketButton: {
-    backgroundColor: "#e9a40e",
-    paddingVertical: 15,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    alignItems: "center",
+  actionGroup: {
+    gap: 10,
     marginTop: 6,
   },
-  eTicketButtonText: {
-    color: "#0f172a",
-    fontSize: 15,
-    fontWeight: "bold",
-  },
 });
-

@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "320903349258",
+    "project_id": "tixify-46eee",
+    "storage_bucket": "tixify-46eee.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:320903349258:android:84ee3bb889c7b0fc47cbf3",
+        "android_client_info": {
+          "package_name": "com.bagasdewantara.tixify"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAXy8OimhNwLGfUikfsfIwJ18o1z_2GzhY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:320903349258:android:77b8cce5be6f329447cbf3",
+        "android_client_info": {
+          "package_name": "com.company.Tixify"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAXy8OimhNwLGfUikfsfIwJ18o1z_2GzhY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
