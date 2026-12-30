@@ -59,7 +59,7 @@ function RootNavigator() {
         handledResponseIdRef.current = responseId;
         const data = extractNotificationPayload(lastResponse);
         console.log("App launched from killed state by notification:", data);
-        routeToMissionScreen(lastResponse, router, "cold-start");
+        routeToMissionScreen(lastResponse, router, "cold-start", user?.id);
         Notifications.clearLastNotificationResponse();
       }
     }
@@ -71,6 +71,13 @@ function RootNavigator() {
           content.data && typeof content.data === "object"
             ? (content.data as Record<string, unknown>)
             : {};
+        if (
+          typeof data.userId === "string" &&
+          user?.id &&
+          data.userId !== user.id
+        ) {
+          return;
+        }
         console.log("Foreground notification received:", content);
         recordNotificationEvent({
           type: "foreground",
@@ -91,14 +98,14 @@ function RootNavigator() {
 
         const data = extractNotificationPayload(response);
         console.log("Notification tapped with payload:", data);
-        routeToMissionScreen(response, router, "tapped");
+        routeToMissionScreen(response, router, "tapped", user?.id);
       });
 
     return () => {
       notificationListener.current?.remove();
       responseListener.current?.remove();
     };
-  }, [isLoading, isLoggedIn, router]);
+  }, [isLoading, isLoggedIn, router, user?.id]);
 
   if (isLoading) {
     return (

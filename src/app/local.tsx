@@ -10,6 +10,7 @@ TABLE OF CONTENTS
 
 // 1.1 IMPORT SECTION
 import { MaxContentWidth, Palette, Radius } from "@/constants/theme";
+import { useAuth } from "@/context/auth";
 import {
     triggerImpactHaptic,
     triggerNotificationHaptic,
@@ -72,6 +73,7 @@ const TARGET_SCREEN_OPTIONS: {
 export default function LocalNotificationScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { user } = useAuth();
   const params = useLocalSearchParams<{
     movieTitle?: string;
     cinemaName?: string;
@@ -95,15 +97,21 @@ export default function LocalNotificationScreen() {
   const [isBusy, setIsBusy] = useState<boolean>(false);
 
   const refreshScheduledList = useCallback(async () => {
+    if (!user?.id) {
+      setScheduledList([]);
+      return;
+    }
+
     try {
-      const items = await getScheduledReminders();
+      const items = await getScheduledReminders(user.id);
       setScheduledList(items);
     } catch {
       setScheduledList([]);
     }
-  }, []);
+  }, [user?.id]);
 
   useEffect(() => {
+    setLastScheduledId(null);
     refreshScheduledList();
   }, [refreshScheduledList]);
 
@@ -139,6 +147,7 @@ export default function LocalNotificationScreen() {
       const id = await triggerInstantCinemaNotification({
         title: `Tiket Siap: ${movieTitle}`,
         body: `Pengingat instan untuk ${cinemaName}. Ketuk banner untuk membuka ${selectedScreen}.`,
+        userId: user?.id,
         data: {
           screen: selectedScreen,
           movieTitle,
@@ -178,6 +187,7 @@ export default function LocalNotificationScreen() {
         movieTitle,
         cinemaName,
         screen: selectedScreen,
+        userId: user?.id,
       });
 
       setLastScheduledId(notificationId);
@@ -211,7 +221,11 @@ export default function LocalNotificationScreen() {
 
     setIsBusy(true);
     try {
-      const notificationId = await scheduleDailyPromoReminder(hour, minute);
+      const notificationId = await scheduleDailyPromoReminder(
+        hour,
+        minute,
+        user?.id,
+      );
       const timeLabel = `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 
       setLastScheduledId(notificationId);
@@ -321,7 +335,7 @@ export default function LocalNotificationScreen() {
 
     setIsBusy(true);
     try {
-      await clearAllReminders();
+      await clearAllReminders(user?.id);
       setLastScheduledId(null);
       await refreshScheduledList();
       setStatusMessage(

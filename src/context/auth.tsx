@@ -1,6 +1,8 @@
+import { clearNotificationLogs } from "@/lib/notificationService";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+import { clearLegacyGlobalTicketStorage } from "@/lib/ticketStorage";
 import type { Session, User } from "@supabase/supabase-js";
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 
 //2. supabse auth flow
 interface AuthResult {
@@ -25,15 +27,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isAuthSubmitting, setIsAuthSubmitting] = useState(false);
+  const lastUserIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
+
+    clearLegacyGlobalTicketStorage();
 
     // 1. Ambil sesi tersimpan saat aplikasi pertama kali dibuka
     supabase.auth
       .getSession()
       .then(({ data }) => {
         if (isMounted) {
+          lastUserIdRef.current = data.session?.user?.id ?? null;
           setSession(data.session ?? null);
         }
       })
@@ -48,6 +54,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       if (isMounted) {
+        const nextUserId = nextSession?.user?.id ?? null;
+        if (lastUserIdRef.current !== nextUserId) {
+          clearNotificationLogs();
+          clearLegacyGlobalTicketStorage();
+          lastUserIdRef.current = nextUserId;
+        }
         setSession(nextSession);
       }
     });
@@ -113,6 +125,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = async (): Promise<void> => {
     setIsAuthSubmitting(true);
     try {
+      clearNotificationLogs();
+      await clearLegacyGlobalTicketStorage();
       await supabase.auth.signOut();
     } finally {
       setIsAuthSubmitting(false);

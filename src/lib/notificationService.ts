@@ -34,6 +34,7 @@ export type AllowedNotificationScreen =
   | "/profile";
 
 export interface NotificationPayloadData {
+  userId?: string;
   screen?: string;
   orderId?: string;
   promoCode?: string;
@@ -141,7 +142,22 @@ export async function triggerInstantCinemaNotification(params?: {
   title?: string;
   body?: string;
   data?: NotificationPayloadData;
+  userId?: string;
 }): Promise<string> {
+  const payloadData: NotificationPayloadData = params?.data
+    ? {
+        ...params.data,
+        ...(params.userId ? { userId: params.userId } : {}),
+      }
+    : {
+        ...(params?.userId ? { userId: params.userId } : {}),
+        screen: "/e-ticket",
+        orderId: "TIX-INSTANT-001",
+        promoCode: "TIXIFY50",
+        movieTitle: "Spirited Away",
+        cinemaName: "Movimax Dinoyo",
+      };
+
   const notificationId = await Notifications.scheduleNotificationAsync({
     content: {
       title: params?.title ?? "Promo Kilat Tixify! 🎬",
@@ -149,13 +165,7 @@ export async function triggerInstantCinemaNotification(params?: {
         params?.body ??
         "Diskon tiket 50% untuk film pilihan hari ini. Ketuk untuk membuka E-Ticket!",
       sound: "default",
-      data: params?.data ?? {
-        screen: "/e-ticket",
-        orderId: "TIX-INSTANT-001",
-        promoCode: "TIXIFY50",
-        movieTitle: "Spirited Away",
-        cinemaName: "Movimax Dinoyo",
-      },
+      data: payloadData,
     },
     trigger: null,
   });
@@ -172,6 +182,7 @@ export async function scheduleShowtimeReminder(options: {
   movieTitle?: string;
   cinemaName?: string;
   screen?: AllowedNotificationScreen;
+  userId?: string;
 }): Promise<string> {
   const movieTitle = options.movieTitle || "Spirited Away";
   const cinemaName = options.cinemaName || "Movimax Dinoyo";
@@ -183,6 +194,7 @@ export async function scheduleShowtimeReminder(options: {
       body: `Film di ${cinemaName} akan segera dimulai! Ketuk notifikasi untuk membuka E-Ticket.`,
       sound: "default",
       data: {
+        ...(options.userId ? { userId: options.userId } : {}),
         screen: options.screen ?? "/e-ticket",
         orderId: `TIX-${Date.now().toString().slice(-4)}`,
         movieTitle,
@@ -206,6 +218,7 @@ export async function scheduleShowtimeReminder(options: {
 export async function scheduleDailyPromoReminder(
   hour: number,
   minute: number,
+  userId?: string,
 ): Promise<string> {
   const safeHour = Math.min(23, Math.max(0, Math.floor(hour)));
   const safeMinute = Math.min(59, Math.max(0, Math.floor(minute)));
@@ -217,6 +230,7 @@ export async function scheduleDailyPromoReminder(
       body: `Pengingat harian pukul ${formattedTime}: Promo tiket dan jadwal tayang terbaru sudah tersedia.`,
       sound: "default",
       data: {
+        ...(userId ? { userId } : {}),
         screen: "/",
         promoCode: "DAILYMOVIE99",
       },
@@ -243,24 +257,49 @@ export async function cancelSpecificReminder(
 }
 
 /**
- * Menghapus semua notifikasi terjadwal di masa depan dan membersihkan baki notifikasi aktif.
+ * Menghapus notifikasi terjadwal (khusus milik userId jika diberikan) dan membersihkan baki aktif.
  */
-export async function clearAllReminders(): Promise<void> {
-  await Notifications.cancelAllScheduledNotificationsAsync();
+export async function clearAllReminders(userId?: string): Promise<void> {
+  if (Platform.OS === "web") {
+    return;
+  }
+
+  if (userId) {
+    const owned = await getScheduledReminders(userId);
+    await Promise.all(
+      owned.map((item) =>
+        Notifications.cancelScheduledNotificationAsync(item.identifier),
+      ),
+    );
+  } else {
+    await Notifications.cancelAllScheduledNotificationsAsync();
+  }
   await Notifications.dismissAllNotificationsAsync();
 }
 
 /**
- * Mengambil seluruh daftar notifikasi yang saat ini sedang terjadwal di perangkat.
+ * Mengambil daftar notifikasi yang sedang terjadwal di perangkat.
+ * Jika userId diberikan, hanya mengembalikan pengingat milik akun tersebut.
  */
-export async function getScheduledReminders(): Promise<
-  Notifications.NotificationRequest[]
-> {
+export async function getScheduledReminders(
+  userId?: string,
+): Promise<Notifications.NotificationRequest[]> {
   if (Platform.OS === "web") {
     return [];
   }
 
-  return Notifications.getAllScheduledNotificationsAsync();
+  const all = await Notifications.getAllScheduledNotificationsAsync();
+  if (!userId) {
+    return all;
+  }
+
+  return all.filter((item) => {
+    const rawData = item.content.data;
+    if (!rawData || typeof rawData !== "object") {
+      return false;
+    }
+    return (rawData as NotificationPayloadData).userId === userId;
+  });
 }
 
 // 1.5 REMOTE PUSH REGISTRATION & ANDROID CHANNEL
@@ -572,9 +611,19 @@ export function routeToMissionScreen(
   response: Notifications.NotificationResponse,
   router: AppRouter,
   source: "tapped" | "cold-start" = "tapped",
+  currentUserId?: string,
 ): AllowedNotificationScreen {
   const content = response.notification.request.content;
   const data = extractNotificationPayload(response);
+
+  if (
+    typeof data.userId === "string" &&
+    currentUserId &&
+    data.userId !== currentUserId
+  ) {
+    return "/";
+  }
+
   const targetScreen = resolveNotificationScreen(data);
 
   recordNotificationEvent({
@@ -586,29 +635,15 @@ export function routeToMissionScreen(
   });
 
   if (targetScreen === "/e-ticket") {
-    router.push({
-      pathname: "/e-ticket",
-      params: {
-        movieTitle:
-          typeof data.movieTitle === "string"
-            ? data.movieTitle
-            : "Spirited Away",
-        movieGenre:
-          typeof data.movieGenre === "string"
-            ? data.movieGenre
-            : "Animation (Promo Notifikasi)",
-        moviePrice:
-          typeof data.moviePrice === "string" ? data.moviePrice : "50000",
-        cinemaName:
-          typeof data.cinemaName === "string"
-            ? data.cinemaName
-            : "Movimax Dinoyo",
-        cinemaAddress:
-          typeof data.cinemaAddress === "string"
-            ? data.cinemaAddress
-            : "Mall Dinoyo City Lt. 3, Jl. MT Haryono No. 195, Malang",
-      },
-    });
+    const orderId =
+      typeof data.orderId === "string" && data.orderId.startsWith("CINE-")
+        ? data.orderId
+        : undefined;
+    router.push(
+      orderId
+        ? { pathname: "/e-ticket", params: { orderId } }
+        : "/e-ticket",
+    );
     return targetScreen;
   }
 

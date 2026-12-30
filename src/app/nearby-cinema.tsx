@@ -176,23 +176,8 @@ export default function NearbyCinemaScreen() {
   }
 
   async function handleOpenETicket() {
-    if (!selectedCinema) {
-      return;
-    }
-
     await triggerImpactHaptic(Haptics.ImpactFeedbackStyle.Light);
-    router.push({
-      pathname: "/e-ticket",
-      params: {
-        movieTitle: params.movieTitle || "Spirited Away",
-        movieGenre: params.movieGenre || "Animasi • Fantasi",
-        moviePrice: params.moviePrice || "50000",
-        cinemaName: selectedCinema.name,
-        cinemaAddress: selectedCinema.address,
-        studioName: selectedCinema.defaultStudio,
-        distanceKm: selectedCinema.distanceKm.toFixed(2),
-      },
-    });
+    router.push("/e-ticket");
   }
 
   return (
@@ -399,7 +384,7 @@ export default function NearbyCinemaScreen() {
                       color={Palette.gold}
                     />
                     <Text style={styles.secondaryButtonText}>
-                      Buka E-Tiket Langsung
+                      Lihat E-Tiket Saya
                     </Text>
                   </Pressable>
                 </View>

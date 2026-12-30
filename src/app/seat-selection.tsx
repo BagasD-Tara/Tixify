@@ -4,6 +4,7 @@ import {
   Radius,
   formatRupiah,
 } from "@/constants/theme";
+import { useAuth } from "@/context/auth";
 import {
   triggerImpactHaptic,
   triggerNotificationHaptic,
@@ -117,6 +118,7 @@ export default function SeatSelectionScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
+  const { user } = useAuth();
 
   const params = useLocalSearchParams<{
     movieId?: string;
@@ -208,6 +210,15 @@ export default function SeatSelectionScreen() {
       return;
     }
 
+    if (!user?.id) {
+      await triggerNotificationHaptic(Haptics.NotificationFeedbackType.Error);
+      Alert.alert(
+        "Sesi Tidak Ditemukan",
+        "Silakan masuk kembali sebelum menyelesaikan pemesanan tiket.",
+      );
+      return;
+    }
+
     await triggerImpactHaptic(Haptics.ImpactFeedbackStyle.Heavy);
 
     const sortedSeats = [...selectedSeats].sort((a, b) => {
@@ -218,7 +229,8 @@ export default function SeatSelectionScreen() {
     });
 
     const bookingCode = generateBookingCode(movieTitle, sortedSeats);
-    const orderId = `CINE-${bookingCode.replace(/[^0-9]/g, "").slice(0, 6).padEnd(6, "1")}`;
+    const uniqueSuffix = Date.now().toString().slice(-4);
+    const orderId = `CINE-${bookingCode.replace(/[^0-9]/g, "").slice(0, 4).padEnd(4, "1")}-${uniqueSuffix}`;
 
     const ticketPayload = {
       movieTitle,
@@ -238,11 +250,11 @@ export default function SeatSelectionScreen() {
       orderId,
     };
 
-    await saveBookedTicket(ticketPayload);
+    await saveBookedTicket(user.id, ticketPayload);
 
     router.push({
       pathname: "/e-ticket",
-      params: ticketPayload,
+      params: { orderId },
     });
   };
 

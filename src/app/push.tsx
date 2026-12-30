@@ -10,6 +10,7 @@ TABLE OF CONTENTS
 
 // 1.1 IMPORT SECTION
 import { MaxContentWidth, Palette, Radius } from "@/constants/theme";
+import { useAuth } from "@/context/auth";
 import {
     triggerImpactHaptic,
     triggerNotificationHaptic,
@@ -62,6 +63,7 @@ const TARGET_SCREEN_OPTIONS: {
 export default function PushNotificationScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { user } = useAuth();
 
   const [expoPushToken, setExpoPushToken] = useState<string>("");
   const [permissionStatus, setPermissionStatus] = useState<string>("belum dicek");
@@ -106,6 +108,10 @@ export default function PushNotificationScreen() {
       2,
     );
   }, [targetScreen, orderId, promoCode]);
+
+  useEffect(() => {
+    setPushDispatchStatus(null);
+  }, [user?.id]);
 
   useEffect(() => {
     const unsubscribe = subscribeNotificationLogs((logs) => {
@@ -210,6 +216,7 @@ export default function PushNotificationScreen() {
           testBody.trim() ||
           "Notifikasi push jarak jauh dari Expo Push Service.",
         data: {
+          ...(user?.id ? { userId: user.id } : {}),
           screen: targetScreen,
           orderId: orderId.trim() || "ORD-771",
           promoCode: promoCode.trim() || "TIXIFY99",

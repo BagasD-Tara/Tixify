@@ -28,7 +28,6 @@ import {
 import {
   type SavedTicket,
   loadSavedTickets,
-  saveBookedTicket,
 } from "@/lib/ticketStorage";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Brightness from "expo-brightness";
@@ -37,6 +36,7 @@ import { Image } from "expo-image";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Platform,
   Pressable,
@@ -81,7 +81,7 @@ function buildSeatHeadline(seatsText: string): string {
     .map((s) => s.trim())
     .filter(Boolean);
   if (list.length === 0) {
-    return "BARIS F • KURSI F4, F5, F6";
+    return "KURSI -";
   }
   const rows = Array.from(new Set(list.map((s) => s[0])));
   if (rows.length === 1) {
@@ -98,20 +98,6 @@ export default function ETicketScreen() {
   const { user } = useAuth();
 
   const params = useLocalSearchParams<{
-    movieTitle?: string;
-    movieGenre?: string;
-    moviePrice?: string;
-    posterUrl?: string;
-    format?: string;
-    cinemaName?: string;
-    cinemaAddress?: string;
-    studioName?: string;
-    distanceKm?: string;
-    showDate?: string;
-    showTime?: string;
-    seats?: string;
-    ticketCount?: string;
-    bookingCode?: string;
     orderId?: string;
   }>();
 
@@ -126,59 +112,46 @@ export default function ETicketScreen() {
   const [statusMessage, setStatusMessage] = useState<string>(
     "Memeriksa sensor kecerahan layar perangkat...",
   );
+  const [isLoadingTickets, setIsLoadingTickets] = useState<boolean>(true);
   const [savedTickets, setSavedTickets] = useState<SavedTicket[]>([]);
   const [activeTicket, setActiveTicket] = useState<SavedTicket | null>(null);
 
   const initialBrightnessRef = useRef<number | null>(null);
   const hasModifiedBrightnessRef = useRef<boolean>(false);
 
-  const hasRouteTicketParams = Boolean(
-    params.movieTitle || params.bookingCode || params.orderId,
-  );
+  const homeRoute =
+    user?.email?.toLowerCase() === "ayundarisu@gmail.com" ? "/upcoming" : "/";
 
   useEffect(() => {
     let isMounted = true;
 
     async function syncTicketStorage() {
-      if (hasRouteTicketParams) {
-        const paramSeats = params.seats || "F4, F5, F6";
-        const count =
-          params.ticketCount ||
-          String(
-            paramSeats
-              .split(",")
-              .map((s) => s.trim())
-              .filter(Boolean).length || 1,
-          );
-        const incoming: Omit<SavedTicket, "purchasedAt"> = {
-          movieTitle: params.movieTitle || "Spirited Away",
-          movieGenre: params.movieGenre || "Animasi • Fantasi",
-          moviePrice: params.moviePrice || "150000",
-          posterUrl: params.posterUrl || "",
-          format: params.format || "IMAX 2D",
-          cinemaName: params.cinemaName || "Movimax Dinoyo",
-          studioName: params.studioName || "Studio 1",
-          cinemaAddress:
-            params.cinemaAddress ||
-            "Mall Dinoyo City Lt. 3, Jl. MT Haryono, Malang",
-          distanceKm: params.distanceKm,
-          showDate: params.showDate || "JUM, 29 DES",
-          showTime: params.showTime || "18:30",
-          seats: paramSeats,
-          ticketCount: count,
-          bookingCode: params.bookingCode || "SA-9482-10",
-          orderId: params.orderId || "CINE-948201",
-        };
-        const updated = await saveBookedTicket(incoming);
-        if (isMounted) {
-          setSavedTickets(updated);
-          setActiveTicket(updated[0] ?? null);
+      setSavedTickets([]);
+      setActiveTicket(null);
+
+      if (!user?.id) {
+        setIsLoadingTickets(false);
+        return;
+      }
+
+      setIsLoadingTickets(true);
+      try {
+        const existing = await loadSavedTickets(user.id);
+        if (!isMounted) {
+          return;
         }
-      } else {
-        const existing = await loadSavedTickets();
+
+        const requestedOrderId =
+          typeof params.orderId === "string" ? params.orderId : undefined;
+        const matched = requestedOrderId
+          ? existing.find((item) => item.orderId === requestedOrderId)
+          : undefined;
+
+        setSavedTickets(existing);
+        setActiveTicket(matched ?? existing[0] ?? null);
+      } finally {
         if (isMounted) {
-          setSavedTickets(existing);
-          setActiveTicket(existing[0] ?? null);
+          setIsLoadingTickets(false);
         }
       }
     }
@@ -188,59 +161,39 @@ export default function ETicketScreen() {
     return () => {
       isMounted = false;
     };
-  }, [
-    hasRouteTicketParams,
-    params.movieTitle,
-    params.movieGenre,
-    params.moviePrice,
-    params.posterUrl,
-    params.format,
-    params.cinemaName,
-    params.studioName,
-    params.cinemaAddress,
-    params.distanceKm,
-    params.showDate,
-    params.showTime,
-    params.seats,
-    params.ticketCount,
-    params.bookingCode,
-    params.orderId,
-  ]);
+  }, [user?.id, params.orderId]);
 
-  const movieTitle =
-    activeTicket?.movieTitle || params.movieTitle || "Spirited Away";
-  const format = activeTicket?.format || params.format || "IMAX 2D";
-  const moviePrice = activeTicket?.moviePrice || params.moviePrice || "150000";
-  const posterUrl = activeTicket?.posterUrl ?? params.posterUrl ?? "";
-  const cinemaName =
-    activeTicket?.cinemaName || params.cinemaName || "Movimax Dinoyo";
-  const studioName = activeTicket?.studioName || params.studioName || "Studio 1";
-  const cinemaAddress =
-    activeTicket?.cinemaAddress ||
-    params.cinemaAddress ||
-    "Mall Dinoyo City Lt. 3, Jl. MT Haryono, Malang";
-  const distanceKm = activeTicket?.distanceKm || params.distanceKm;
-  const showDate = activeTicket?.showDate || params.showDate || "JUM, 29 DES";
-  const showTime = activeTicket?.showTime || params.showTime || "18:30";
-  const seats = activeTicket?.seats || params.seats || "F4, F5, F6";
-  const ticketCount =
-    activeTicket?.ticketCount ||
-    params.ticketCount ||
-    String(
-      seats
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean).length || 1,
-    );
-  const bookingCode =
-    activeTicket?.bookingCode || params.bookingCode || "SA-9482-10";
-  const orderId = activeTicket?.orderId || params.orderId || "CINE-948201";
+  const movieTitle = activeTicket?.movieTitle ?? "";
+  const format = activeTicket?.format ?? "";
+  const moviePrice = activeTicket?.moviePrice ?? "0";
+  const posterUrl = activeTicket?.posterUrl ?? "";
+  const cinemaName = activeTicket?.cinemaName ?? "";
+  const studioName = activeTicket?.studioName ?? "";
+  const cinemaAddress = activeTicket?.cinemaAddress ?? "";
+  const distanceKm = activeTicket?.distanceKm;
+  const showDate = activeTicket?.showDate ?? "";
+  const showTime = activeTicket?.showTime ?? "";
+  const seats = activeTicket?.seats ?? "";
+  const ticketCount = activeTicket?.ticketCount ?? "0";
+  const bookingCode = activeTicket?.bookingCode ?? "";
+  const orderId = activeTicket?.orderId ?? "";
 
   const seatHeadline = useMemo(() => buildSeatHeadline(seats), [seats]);
   const qrPayload = useMemo(
     () =>
-      `TIXIFY|${orderId}|${bookingCode}|${movieTitle}|${cinemaName}|${showDate} ${showTime}|${seats}`,
-    [orderId, bookingCode, movieTitle, cinemaName, showDate, showTime, seats],
+      activeTicket
+        ? `TIXIFY|${orderId}|${bookingCode}|${movieTitle}|${cinemaName}|${showDate} ${showTime}|${seats}`
+        : "",
+    [
+      activeTicket,
+      orderId,
+      bookingCode,
+      movieTitle,
+      cinemaName,
+      showDate,
+      showTime,
+      seats,
+    ],
   );
 
   // 2.2 LIFECYCLE EFFECT SECTION (INIT BRIGHTNESS & CLEANUP RESTORE)
@@ -319,11 +272,19 @@ export default function ETicketScreen() {
     if (router.canGoBack()) {
       router.back();
     } else {
-      router.replace("/");
+      router.replace(homeRoute);
     }
   };
 
+  const handleExploreMovies = async () => {
+    await triggerSelectionHaptic();
+    router.replace(homeRoute);
+  };
+
   async function handleShareTicket() {
+    if (!activeTicket) {
+      return;
+    }
     await triggerSelectionHaptic();
     try {
       await Share.share({
@@ -456,21 +417,25 @@ export default function ETicketScreen() {
 
         <Text style={styles.headerTitle}>E-TIKET SAYA</Text>
 
-        <Pressable
-          style={({ pressed }) => [
-            styles.headerIconBtn,
-            pressed && styles.pressed,
-          ]}
-          onPress={handleShareTicket}
-          accessibilityRole="button"
-          accessibilityLabel="Bagikan detail e-tiket"
-        >
-          <Ionicons
-            name="download-outline"
-            size={21}
-            color={Palette.textPrimary}
-          />
-        </Pressable>
+        {activeTicket ? (
+          <Pressable
+            style={({ pressed }) => [
+              styles.headerIconBtn,
+              pressed && styles.pressed,
+            ]}
+            onPress={handleShareTicket}
+            accessibilityRole="button"
+            accessibilityLabel="Bagikan detail e-tiket"
+          >
+            <Ionicons
+              name="download-outline"
+              size={21}
+              color={Palette.textPrimary}
+            />
+          </Pressable>
+        ) : (
+          <View style={styles.headerIconBtn} />
+        )}
       </View>
 
       <ScrollView
@@ -481,284 +446,337 @@ export default function ETicketScreen() {
         ]}
       >
         <View style={styles.column}>
-          {savedTickets.length > 1 ? (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.savedSwitcherRow}
-            >
-              {savedTickets.map((item) => {
-                const isActive = item.orderId === orderId;
-                return (
-                  <Pressable
-                    key={item.orderId}
-                    style={[
-                      styles.savedChip,
-                      isActive && styles.savedChipActive,
-                    ]}
-                    onPress={() => {
-                      triggerSelectionHaptic();
-                      setActiveTicket(item);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isActive }}
-                  >
-                    <Text
-                      style={[
-                        styles.savedChipTitle,
-                        isActive && styles.savedChipTextActive,
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {item.movieTitle}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.savedChipSub,
-                        isActive && styles.savedChipTextActive,
-                      ]}
-                    >
-                      {item.seats}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-          ) : null}
-
-          <View style={styles.ticketCard}>
-            <View style={styles.ticketTopSection}>
-              <View style={styles.movieSummaryRow}>
-                <View style={styles.posterThumb}>
-                  {posterUrl ? (
-                    <Image
-                      source={{ uri: posterUrl }}
-                      style={styles.posterImg}
-                      contentFit="cover"
-                      transition={200}
-                    />
-                  ) : (
-                    <View style={styles.posterPlaceholder}>
-                      <Ionicons
-                        name="film-outline"
-                        size={26}
-                        color={Palette.textMuted}
-                      />
-                    </View>
-                  )}
-                </View>
-
-                <View style={styles.movieDetails}>
-                  <Text style={styles.movieTitle} numberOfLines={2}>
-                    {movieTitle.toUpperCase()}
-                  </Text>
-                  <Text style={styles.cinemaMeta} numberOfLines={1}>
-                    {cinemaName.toUpperCase()} • {studioName.toUpperCase()}
-                  </Text>
-                  <Text style={styles.formatMeta}>
-                    {format.toUpperCase()} • SUB INDO
-                  </Text>
-                </View>
-              </View>
-
-              <View style={styles.softDivider} />
-
-              <View style={styles.scheduleBlock}>
-                <Text style={styles.showDateText}>
-                  {showDate} • {showTime}
-                </Text>
-                <Text style={styles.seatHighlight}>{seatHeadline}</Text>
-                <Text style={styles.ticketMetaLine}>
-                  {ticketCount} TIKET • DEWASA • {formatRupiah(moviePrice)}
-                </Text>
-                {distanceKm ? (
-                  <Text style={styles.addressLine}>
-                    Jarak {distanceKm} km • {cinemaAddress}
-                  </Text>
-                ) : (
-                  <Text style={styles.addressLine} numberOfLines={1}>
-                    {cinemaAddress}
-                  </Text>
-                )}
-              </View>
-
-              <View style={styles.orderRow}>
-                <Text style={styles.orderIdText}>ORDER #{orderId}</Text>
-                <View style={styles.confirmedBadge}>
-                  <Ionicons name="ticket" size={12} color={Palette.onGold} />
-                  <Text style={styles.confirmedText}>TERKONFIRMASI</Text>
-                </View>
-              </View>
+          {isLoadingTickets ? (
+            <View style={styles.emptyCard}>
+              <ActivityIndicator size="large" color={Palette.primary} />
+              <Text style={styles.emptyTitle}>Memuat E-Tiket...</Text>
+              <Text style={styles.emptySubtitle}>
+                Mengambil daftar tiket khusus untuk akun{" "}
+                {user?.email ?? "Anda"}.
+              </Text>
             </View>
-
-            <View style={styles.perforationRow} accessible={false}>
-              <View style={styles.notchLeft} />
-              <View style={styles.dashedLine} />
-              <View style={styles.notchRight} />
-            </View>
-
-            <View style={styles.ticketBottomSection}>
-              <View style={styles.qrFrame}>
-                <QRCode
-                  value={qrPayload}
-                  size={148}
-                  color={Palette.background}
-                  backgroundColor={Palette.white}
+          ) : !activeTicket ? (
+            <View style={styles.emptyCard}>
+              <View style={styles.emptyIconCircle}>
+                <Ionicons
+                  name="ticket-outline"
+                  size={34}
+                  color={Palette.gold}
                 />
               </View>
-
-              <Text style={styles.scanInstruction}>
-                PINDAI DI PINTU MASUK STUDIO
+              <Text style={styles.emptyTitle}>Belum Ada E-Tiket</Text>
+              <Text style={styles.emptySubtitle}>
+                Akun {user?.email ?? "Anda"} belum memiliki riwayat pemesanan
+                tiket. Pilih film dan kursi terlebih dahulu untuk mendapatkan
+                E-Tiket.
               </Text>
-              <Text style={styles.bookingCodeText}>
-                Kode Booking: {bookingCode}
-              </Text>
-
-              <View
-                style={styles.barcodeRow}
-                accessibilityLabel={`Barcode kode booking ${bookingCode}`}
+              <Pressable
+                style={({ pressed }) => [
+                  styles.emptyCtaButton,
+                  pressed && styles.pressed,
+                ]}
+                onPress={handleExploreMovies}
+                accessibilityRole="button"
+                accessibilityLabel="Jelajahi film untuk pesan tiket"
               >
-                {BARCODE_BAR_WIDTHS.map((width, index) => (
+                <Ionicons
+                  name="film-outline"
+                  size={18}
+                  color={Palette.onPrimary}
+                />
+                <Text style={styles.emptyCtaText}>Jelajahi Film Sekarang</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <>
+              {savedTickets.length > 1 ? (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.savedSwitcherRow}
+                >
+                  {savedTickets.map((item) => {
+                    const isActive = item.orderId === orderId;
+                    return (
+                      <Pressable
+                        key={item.orderId}
+                        style={[
+                          styles.savedChip,
+                          isActive && styles.savedChipActive,
+                        ]}
+                        onPress={() => {
+                          triggerSelectionHaptic();
+                          setActiveTicket(item);
+                        }}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isActive }}
+                      >
+                        <Text
+                          style={[
+                            styles.savedChipTitle,
+                            isActive && styles.savedChipTextActive,
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {item.movieTitle}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.savedChipSub,
+                            isActive && styles.savedChipTextActive,
+                          ]}
+                        >
+                          {item.seats}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              ) : null}
+
+              <View style={styles.ticketCard}>
+                <View style={styles.ticketTopSection}>
+                  <View style={styles.movieSummaryRow}>
+                    <View style={styles.posterThumb}>
+                      {posterUrl ? (
+                        <Image
+                          source={{ uri: posterUrl }}
+                          style={styles.posterImg}
+                          contentFit="cover"
+                          transition={200}
+                        />
+                      ) : (
+                        <View style={styles.posterPlaceholder}>
+                          <Ionicons
+                            name="film-outline"
+                            size={26}
+                            color={Palette.textMuted}
+                          />
+                        </View>
+                      )}
+                    </View>
+
+                    <View style={styles.movieDetails}>
+                      <Text style={styles.movieTitle} numberOfLines={2}>
+                        {movieTitle.toUpperCase()}
+                      </Text>
+                      <Text style={styles.cinemaMeta} numberOfLines={1}>
+                        {cinemaName.toUpperCase()} • {studioName.toUpperCase()}
+                      </Text>
+                      <Text style={styles.formatMeta}>
+                        {format.toUpperCase()} • SUB INDO
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.softDivider} />
+
+                  <View style={styles.scheduleBlock}>
+                    <Text style={styles.showDateText}>
+                      {showDate} • {showTime}
+                    </Text>
+                    <Text style={styles.seatHighlight}>{seatHeadline}</Text>
+                    <Text style={styles.ticketMetaLine}>
+                      {ticketCount} TIKET • DEWASA • {formatRupiah(moviePrice)}
+                    </Text>
+                    {distanceKm ? (
+                      <Text style={styles.addressLine}>
+                        Jarak {distanceKm} km • {cinemaAddress}
+                      </Text>
+                    ) : (
+                      <Text style={styles.addressLine} numberOfLines={1}>
+                        {cinemaAddress}
+                      </Text>
+                    )}
+                  </View>
+
+                  <View style={styles.orderRow}>
+                    <Text style={styles.orderIdText}>ORDER #{orderId}</Text>
+                    <View style={styles.confirmedBadge}>
+                      <Ionicons
+                        name="ticket"
+                        size={12}
+                        color={Palette.onGold}
+                      />
+                      <Text style={styles.confirmedText}>TERKONFIRMASI</Text>
+                    </View>
+                  </View>
+                </View>
+
+                <View style={styles.perforationRow} accessible={false}>
+                  <View style={styles.notchLeft} />
+                  <View style={styles.dashedLine} />
+                  <View style={styles.notchRight} />
+                </View>
+
+                <View style={styles.ticketBottomSection}>
+                  <View style={styles.qrFrame}>
+                    <QRCode
+                      value={qrPayload}
+                      size={148}
+                      color={Palette.background}
+                      backgroundColor={Palette.white}
+                    />
+                  </View>
+
+                  <Text style={styles.scanInstruction}>
+                    PINDAI DI PINTU MASUK STUDIO
+                  </Text>
+                  <Text style={styles.bookingCodeText}>
+                    Kode Booking: {bookingCode}
+                  </Text>
+
                   <View
-                    key={`${width}-${index}`}
+                    style={styles.barcodeRow}
+                    accessibilityLabel={`Barcode kode booking ${bookingCode}`}
+                  >
+                    {BARCODE_BAR_WIDTHS.map((width, index) => (
+                      <View
+                        key={`${width}-${index}`}
+                        style={[
+                          styles.barcodeBar,
+                          {
+                            width,
+                            opacity: index % 2 === 0 ? 0.92 : 0,
+                          },
+                        ]}
+                      />
+                    ))}
+                  </View>
+
+                  <Text style={styles.arrivalNote}>
+                    Harap tiba 15 menit sebelum jam tayang dimulai
+                  </Text>
+                  <Text style={styles.ownerNote}>
+                    Pemilik: {user?.email ?? "Pengguna Tixify"}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.scanControlCard}>
+                <View style={styles.scanHeaderRow}>
+                  <View style={styles.scanTitleRow}>
+                    <Ionicons
+                      name={isScanMode ? "sunny" : "sunny-outline"}
+                      size={19}
+                      color={isScanMode ? Palette.gold : Palette.textPrimary}
+                    />
+                    <Text style={styles.scanTitle}>
+                      Mode Scan Kecerahan Layar
+                    </Text>
+                  </View>
+                  <Text style={styles.scanPercentValue}>
+                    {formatPercent(currentBrightness)}
+                  </Text>
+                </View>
+
+                <View style={styles.progressTrack}>
+                  <View
                     style={[
-                      styles.barcodeBar,
-                      {
-                        width,
-                        opacity: index % 2 === 0 ? 0.92 : 0,
-                      },
+                      styles.progressFill,
+                      { width: `${brightnessPercentWidth}%` },
                     ]}
                   />
-                ))}
-              </View>
+                </View>
 
-              <Text style={styles.arrivalNote}>
-                Harap tiba 15 menit sebelum jam tayang dimulai
-              </Text>
-              <Text style={styles.ownerNote}>
-                Pemilik: {user?.email ?? "Pengguna Tixify"}
-              </Text>
-            </View>
-          </View>
+                <Text style={styles.scanStatusText}>{statusMessage}</Text>
 
-          <View style={styles.scanControlCard}>
-            <View style={styles.scanHeaderRow}>
-              <View style={styles.scanTitleRow}>
-                <Ionicons
-                  name={isScanMode ? "sunny" : "sunny-outline"}
-                  size={19}
-                  color={isScanMode ? Palette.gold : Palette.textPrimary}
-                />
-                <Text style={styles.scanTitle}>Mode Scan Kecerahan Layar</Text>
-              </View>
-              <Text style={styles.scanPercentValue}>
-                {formatPercent(currentBrightness)}
-              </Text>
-            </View>
+                <View style={styles.metricInlineRow}>
+                  <Text style={styles.metricMini}>
+                    Sensor: {isAvailable ? "Aktif" : "Web/Simulasi"}
+                  </Text>
+                  <Text style={styles.metricMini}>
+                    Awal: {formatPercent(initialBrightness)}
+                  </Text>
+                </View>
 
-            <View style={styles.progressTrack}>
-              <View
-                style={[
-                  styles.progressFill,
-                  { width: `${brightnessPercentWidth}%` },
-                ]}
-              />
-            </View>
-
-            <Text style={styles.scanStatusText}>{statusMessage}</Text>
-
-            <View style={styles.metricInlineRow}>
-              <Text style={styles.metricMini}>
-                Sensor: {isAvailable ? "Aktif" : "Web/Simulasi"}
-              </Text>
-              <Text style={styles.metricMini}>
-                Awal: {formatPercent(initialBrightness)}
-              </Text>
-            </View>
-
-            <Pressable
-              style={({ pressed }) => [
-                styles.scanCtaButton,
-                isScanMode && styles.scanCtaActive,
-                pressed && styles.pressed,
-              ]}
-              onPress={toggleScanMode}
-              accessibilityRole="button"
-              accessibilityLabel={
-                isScanMode
-                  ? "Matikan mode scan dan kembalikan kecerahan"
-                  : "Aktifkan mode scan 100 persen"
-              }
-            >
-              <Ionicons
-                name={isScanMode ? "contrast-outline" : "scan-outline"}
-                size={18}
-                color={isScanMode ? Palette.onGold : Palette.onPrimary}
-              />
-              <Text
-                style={[
-                  styles.scanCtaText,
-                  isScanMode && styles.scanCtaTextActive,
-                ]}
-              >
-                {isScanMode ? "Matikan Mode Scan" : "Aktifkan Mode Scan (100%)"}
-              </Text>
-            </Pressable>
-
-            <View style={styles.presetRow}>
-              {BRIGHTNESS_PRESETS.map((preset) => {
-                const isSelected =
-                  currentBrightness !== null &&
-                  Math.abs(currentBrightness - preset.value) < 0.06;
-
-                return (
-                  <Pressable
-                    key={preset.id}
-                    style={({ pressed }) => [
-                      styles.presetChip,
-                      isSelected && styles.presetChipActive,
-                      pressed && styles.pressed,
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.scanCtaButton,
+                    isScanMode && styles.scanCtaActive,
+                    pressed && styles.pressed,
+                  ]}
+                  onPress={toggleScanMode}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    isScanMode
+                      ? "Matikan mode scan dan kembalikan kecerahan"
+                      : "Aktifkan mode scan 100 persen"
+                  }
+                >
+                  <Ionicons
+                    name={isScanMode ? "contrast-outline" : "scan-outline"}
+                    size={18}
+                    color={isScanMode ? Palette.onGold : Palette.onPrimary}
+                  />
+                  <Text
+                    style={[
+                      styles.scanCtaText,
+                      isScanMode && styles.scanCtaTextActive,
                     ]}
-                    onPress={() =>
-                      applyBrightnessPreset(preset.value, preset.subtitle)
-                    }
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isSelected }}
                   >
-                    <Text
-                      style={[
-                        styles.presetLabel,
-                        isSelected && styles.presetTextActive,
-                      ]}
-                    >
-                      {preset.label}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.presetSub,
-                        isSelected && styles.presetTextActive,
-                      ]}
-                    >
-                      {preset.subtitle}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+                    {isScanMode
+                      ? "Matikan Mode Scan"
+                      : "Aktifkan Mode Scan (100%)"}
+                  </Text>
+                </Pressable>
 
-            <Pressable
-              style={({ pressed }) => [
-                styles.restoreBtn,
-                pressed && styles.pressed,
-              ]}
-              onPress={restoreBrightness}
-              accessibilityRole="button"
-            >
-              <Text style={styles.restoreBtnText}>
-                Kembalikan Kecerahan Sistem Awal
-              </Text>
-            </Pressable>
-          </View>
+                <View style={styles.presetRow}>
+                  {BRIGHTNESS_PRESETS.map((preset) => {
+                    const isSelected =
+                      currentBrightness !== null &&
+                      Math.abs(currentBrightness - preset.value) < 0.06;
+
+                    return (
+                      <Pressable
+                        key={preset.id}
+                        style={({ pressed }) => [
+                          styles.presetChip,
+                          isSelected && styles.presetChipActive,
+                          pressed && styles.pressed,
+                        ]}
+                        onPress={() =>
+                          applyBrightnessPreset(preset.value, preset.subtitle)
+                        }
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: isSelected }}
+                      >
+                        <Text
+                          style={[
+                            styles.presetLabel,
+                            isSelected && styles.presetTextActive,
+                          ]}
+                        >
+                          {preset.label}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.presetSub,
+                            isSelected && styles.presetTextActive,
+                          ]}
+                        >
+                          {preset.subtitle}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.restoreBtn,
+                    pressed && styles.pressed,
+                  ]}
+                  onPress={restoreBrightness}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.restoreBtnText}>
+                    Kembalikan Kecerahan Sistem Awal
+                  </Text>
+                </Pressable>
+              </View>
+            </>
+          )}
         </View>
       </ScrollView>
     </View>
@@ -1138,6 +1156,55 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "700",
     color: Palette.textPrimary,
+  },
+  emptyCard: {
+    backgroundColor: Palette.surface,
+    borderRadius: Radius.xl,
+    paddingHorizontal: 24,
+    paddingVertical: 36,
+    alignItems: "center",
+    gap: 12,
+    marginTop: 12,
+  },
+  emptyIconCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: Radius.pill,
+    backgroundColor: Palette.goldSoft,
+    borderWidth: 1,
+    borderColor: Palette.goldBorder,
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 4,
+  },
+  emptyTitle: {
+    fontSize: 19,
+    fontWeight: "800",
+    color: Palette.textPrimary,
+    textAlign: "center",
+  },
+  emptySubtitle: {
+    fontSize: 13,
+    color: Palette.textSecondary,
+    lineHeight: 20,
+    textAlign: "center",
+    marginBottom: 6,
+  },
+  emptyCtaButton: {
+    backgroundColor: Palette.primary,
+    minHeight: 50,
+    borderRadius: Radius.md,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 20,
+    width: "100%",
+  },
+  emptyCtaText: {
+    color: Palette.onPrimary,
+    fontSize: 14,
+    fontWeight: "800",
   },
   pressed: {
     opacity: 0.82,
